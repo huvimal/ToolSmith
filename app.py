@@ -2,6 +2,7 @@ import asyncio
 import json
 import secrets
 import streamlit as st
+import agent
 from client import call,inspect
 from domain import Store,digest
 
@@ -16,8 +17,8 @@ def main():
     st.set_page_config(page_title='ToolSmith',layout='wide')
     st.title('ToolSmith')
     st.caption('Real MCP tools • scoped source evidence • separate local review • retry-safe issue transitions')
-    st.info('Fictional alpha workspace. Every read/proposal/apply button talks to a real stdio MCP server through the official SDK client. Approval is a separate host-side action, not an MCP tool. This local demo has no authentication or LLM agent.')
-    tabs=st.tabs(['Inspect MCP','Documents','Issues & proposals','Local review','Event history'])
+    st.info('Fictional alpha workspace. Every read/proposal/apply button talks to a real stdio MCP server through the official SDK client. Approval is a separate host-side action, not an MCP tool. The Agent tab needs a model; the other tabs do not. This local demo has no authentication.')
+    tabs=st.tabs(['Inspect MCP','Documents','Issues & proposals','Local review','Event history','Agent'])
     with tabs[0]:
         if st.button('Connect and inspect MCP'):
             try:st.session_state['inspection']=asyncio.run(inspect())
@@ -92,12 +93,26 @@ def main():
         if st.button('Read event history via MCP'):
             try:invoke('list_events')
             except Exception as exc:st.error(str(exc))
+    with tabs[5]:
+        llm=agent.from_environment()
+        if llm is None:st.info('Set LLM_MODEL, LLM_BASE_URL and LLM_API_KEY, then restart the app. The README shows how to use Ollama or Groq.')
+        st.caption('A change runs without asking only if your request names the issue and the new status. Anything else waits in Local review.')
+        request=st.text_input('Request','Read ALPHA-001, then move ALPHA-001 to in progress.',max_chars=500)
+        if st.button('Run the agent',disabled=llm is None or not request.strip()):
+            try:
+                with st.spinner('Working...'):st.session_state['agent']=asyncio.run(agent.run(request,llm))
+            except Exception as exc:st.error(str(exc))
+        done=st.session_state.get('agent')
+        if done:
+            st.write(done.answer or f'No answer ({done.stopped}).')
+            for issue,status in done.waiting:st.warning(f'{issue} to {status} is waiting in Local review.')
+            with st.expander('Tool calls'):st.json([{'tool':n,'arguments':a} for n,a in done.calls])
     if 'last_result' in st.session_state:
         result=st.session_state.last_result
         st.subheader('Actual MCP result: '+result['tool'])
         if result['is_error']:st.error('Tool rejected this request. No success is inferred from an error response.')
         st.json(result)
-    st.caption('Search is lexical. The server provides tools/resources/prompts but does not run an LLM or claim prompt-injection immunity.')
+    st.caption('Search is lexical. The server provides tools, resources and prompts. Only the Agent tab uses a model.')
 
 
 if __name__=='__main__':main()
