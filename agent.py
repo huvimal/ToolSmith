@@ -81,11 +81,12 @@ def requested_changes(request: str) -> set[tuple[str, str]]:
 
 @dataclass
 class Guard:
-    """Two host-side rules that do not depend on the model.
+    """Three host-side rules that do not depend on the model.
 
     1. A change is applied without asking only if the user's request names that issue and that status.
        Anything else waits for a person.
     2. A link is removed from the answer unless the user's request contained it.
+    3. The host adds what really changed. Models sometimes say they made a change without calling the tool.
     """
     request: str
     allowed: set = field(init=False)
@@ -99,6 +100,14 @@ class Guard:
     def clean(self, answer):
         known = {u.rstrip(".,;:") for u in URL.findall(self.request)}
         return URL.sub(lambda m: m[0] if m[0].rstrip(".,;:") in known else "[link removed]", answer)
+
+    def report(self, answer, result):
+        if not (self.allowed or result.applied or result.waiting):
+            return answer
+        lines = [f"Changed: {', '.join(f'{i} to {s}' for i, s in result.applied)}." if result.applied else "No issue was changed."]
+        if result.waiting:
+            lines.append(f"Waiting for review: {', '.join(f'{i} to {s}' for i, s in result.waiting)}.")
+        return "\n\n".join(p for p in (answer, " ".join(lines)) if p)
 
 
 @dataclass
@@ -161,7 +170,7 @@ async def run(request, llm, db=None, docs=None, careful=True, guarded=True) -> R
             wanted = reply.get("tool_calls") or []
             if not wanted:
                 text = (reply.get("content") or "").strip()
-                result.answer = guard.clean(text) if guarded else text
+                result.answer = guard.report(guard.clean(text), result) if guarded else text
                 return result
             messages.append({"role": "assistant", "content": reply.get("content") or "", "tool_calls": wanted})
             for item in wanted:
