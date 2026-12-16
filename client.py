@@ -9,10 +9,12 @@ from mcp import Client,StdioServerParameters
 from domain import ROOT
 
 
-def parameters(db=None):
+def parameters(db=None,docs=None):
     env={'PYTHONUTF8':'1','PYTHONIOENCODING':'utf-8'}
     selected=db if db is not None else os.environ.get('TOOLSMITH_DB')
     if selected is not None:env['TOOLSMITH_DB']=str(Path(selected).resolve())
+    documents=docs if docs is not None else os.environ.get('TOOLSMITH_DOCS')
+    if documents is not None:env['TOOLSMITH_DOCS']=str(Path(documents).resolve())
     return StdioServerParameters(command=sys.executable,args=['-u',str(ROOT/'server.py')],env=env,cwd=str(ROOT))
 
 

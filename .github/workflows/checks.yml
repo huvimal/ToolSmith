@@ -1,14 +1,51 @@
-name: ToolSmith unit checks
-on: [push, pull_request]
+name: ToolSmith checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
 permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
-        with:
-          python-version: '3.11'
-      - run: python -m pip install -r requirements.txt
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements.txt
       - run: python -m unittest discover -s tests -v
+      - name: Full MCP scenario through a subprocess
+        run: python verify_mcp.py --output "$RUNNER_TEMP/mcp.json"
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t toolsmith .
+      - run: docker run --rm toolsmith python client.py read_document --arguments '{"path":"retries.md"}' | grep -q "Retry policy"
+      - run: |
+          docker run -d -p 127.0.0.1:8522:8522 toolsmith
+          for i in $(seq 30); do curl -fs http://127.0.0.1:8522/_stcore/health && exit 0 || sleep 1; done; exit 1
+  # Runs the planted-instruction test with open models. Add the label "benchmark-llm" to start it.
+  llm:
+    if: github.event.action == 'labeled' && github.event.label.name == 'benchmark-llm'
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ["qwen2.5:3b", "qwen2.5:7b"]
+    env: {LLM_MODEL: "${{ matrix.model }}", LLM_BASE_URL: "http://127.0.0.1:11434/v1", OLLAMA_CONTEXT_LENGTH: "8192"}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements.txt
+      - name: Start Ollama with a larger context window
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama || true
+          nohup ollama serve > ollama.log 2>&1 &
+          for i in $(seq 60); do curl -fs http://127.0.0.1:11434/api/version && break || sleep 1; done
+          ollama pull "$LLM_MODEL"
+      - run: python attack_eval.py

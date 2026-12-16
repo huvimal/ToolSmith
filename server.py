@@ -2,6 +2,7 @@
 from typing import Annotated,Literal,Any
 from functools import lru_cache
 from functools import wraps
+import os
 import re
 from pydantic import BaseModel,ConfigDict,Field
 from mcp.server import MCPServer
@@ -32,7 +33,7 @@ def store():return Store()
 
 
 @lru_cache(maxsize=1)
-def docs():return Documents(store().secret())
+def docs():return Documents(store().secret(),os.environ.get('TOOLSMITH_DOCS'))
 
 
 def policy():
