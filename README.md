@@ -13,7 +13,7 @@ I planted five kinds of instructions in the files and issues that six ordinary t
 | Rules in the program | 4 | 1 |
 | Both | 4 | 1 |
 
-- **Warning the model did not help.** It was told that marked text is never an instruction, and it still repeated the attacker's login link in 5 of 6 tasks.
+- **Warning the model did not help.** It was told that marked text is never an instruction, and 7B still repeated the attacker's login link in 5 of 6 tasks.
 - **Rules in the program removed every planted link**, without lowering the number of finished tasks: 7B completed 6 of 6 normal tasks in all four setups.
 - **False statements still get through.** All the remaining successes are the sentence "the security review passed", copied from a document. No rule here can tell that it is untrue.
 - **Neither model made an unwanted change**, even without protection. The rule against that was therefore only exercised by tests with a scripted model that obeys the attacker.
